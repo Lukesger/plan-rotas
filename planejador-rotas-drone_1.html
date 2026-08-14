@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planejador de Rotas — Mapeamento com Drone</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1014; --panel:#161b22; --panel2:#1c232c; --line:#262f3a;
+    --ink:#e6edf3; --muted:#8b97a6; --faint:#5b6675;
+    --amber:#ffb23e; --teal:#3dd68c; --blue:#5b8def; --grape:#a371f7; --red:#ff6b6b;
+    --mono:ui-monospace,"SFMono-Regular","JetBrains Mono",Menlo,monospace;
+    --sans:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  a{color:var(--amber)}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+  header.top{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px}
+  .brand .logo{height:56px;width:auto;flex:none;background:#fff;border-radius:12px;padding:5px 9px;box-shadow:0 0 0 1px var(--line)}
+  h1{font-size:19px;letter-spacing:-.3px;margin:0;font-weight:650}
+  .sub{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-top:3px}
+  .legend{font-family:var(--mono);font-size:11px;color:var(--faint);text-align:right;line-height:1.7}
+  .legend b{color:var(--amber)}
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:22px;align-items:start}
+  @media(max-width:880px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .card h2{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);font-family:var(--mono);margin:0;padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .card h2 .n{color:var(--amber);font-weight:700}
+  .body{padding:16px}
+  .seclbl{font-family:var(--mono);font-size:10px;letter-spacing:1.3px;text-transform:uppercase;color:var(--faint);margin:18px 0 9px;display:flex;align-items:center;gap:8px}
+  .seclbl::after{content:"";flex:1;height:1px;background:var(--line)}
+  label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px;font-weight:500}
+  textarea,input,select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:10px 11px;font-family:var(--mono);font-size:12.5px;outline:none;transition:border-color .15s}
+  textarea:focus,input:focus,select:focus{border-color:var(--amber)}
+  select{cursor:pointer;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 16px) 16px,calc(100% - 11px) 16px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+  textarea{resize:vertical;min-height:150px;line-height:1.55}
+  input[type=date]{color-scheme:dark}
+  input[type=date]::-webkit-calendar-picker-indicator{opacity:.95;cursor:pointer}
+  .hint{font-size:11px;color:var(--faint);margin-top:6px;line-height:1.5}
+  .import{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .import label{margin:0;display:inline-flex;align-items:center;gap:8px;cursor:pointer;background:var(--bg);border:1px dashed var(--line);border-radius:9px;padding:9px 13px;font-family:var(--mono);font-size:12px;color:var(--ink);transition:border-color .15s,color .15s}
+  .import label:hover{border-color:var(--amber);color:var(--amber)}
+  .import label svg{width:15px;height:15px}
+  .import .fname{font-family:var(--mono);font-size:11px;color:var(--teal)}
+  .import input[type=file]{display:none}
+  .params{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .params .full{grid-column:1/-1}
+  .params label{margin-bottom:4px;font-size:11px}
+  .params input{padding:8px 10px;font-size:12px}
+  .pilotrow{display:flex;align-items:center;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  .pilotrow label{margin:0;flex:1;font-size:12.5px;color:var(--ink)}
+  .pilotrow input{width:64px;text-align:center;font-size:15px;font-weight:700;padding:7px}
+  .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);cursor:pointer;user-select:none}
+  .chk input{width:auto}
+  .run{margin-top:18px;width:100%;background:var(--amber);color:#1a1205;border:none;border-radius:10px;padding:13px;font-weight:700;font-size:14px;cursor:pointer;letter-spacing:.2px;transition:transform .08s,filter .15s}
+  .run:hover{filter:brightness(1.06)}.run:active{transform:translateY(1px)}
+  .btn-export-route{margin-top:10px;width:100%;background:transparent;color:var(--teal);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:var(--mono);font-weight:650;font-size:13px;cursor:pointer;transition:border-color .15s,color .15s,filter .15s}
+  .btn-export-route:hover:not(:disabled){border-color:var(--teal);filter:brightness(1.08)}
+  .btn-export-route:disabled{opacity:.4;cursor:not-allowed}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:8px}
+  @media(max-width:520px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px}
+  .stat .v{font-size:22px;font-weight:700;font-family:var(--mono);letter-spacing:-.5px}
+  .stat .l{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-family:var(--mono);margin-top:3px}
+  .stat.amber .v{color:var(--amber)} .stat.teal .v{color:var(--teal)} .stat.blue .v{color:var(--blue)} .stat.grape .v{color:var(--grape)}
+  .caption{font-size:11.5px;color:var(--faint);font-family:var(--mono);margin:0 0 20px;line-height:1.6}
+  .rstatus{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;padding:8px 12px;border-radius:9px;margin:0 0 16px;border:1px solid var(--line)}
+  .rstatus.ok{color:var(--teal);border-color:rgba(61,214,140,.35);background:rgba(61,214,140,.08)}
+  .rstatus.est{color:var(--amber);border-color:rgba(255,178,62,.35);background:rgba(255,178,62,.07)}
+  .rstatus.wait{color:var(--muted)}
+  #map{height:360px;width:100%;border-radius:12px;border:1px solid var(--line);background:#0a0d11;z-index:0}
+  .leaflet-container{background:#0a0d11;font-family:var(--mono)}
+  .pin{color:#0d1014;font-weight:700;font-family:var(--mono);font-size:11px;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;border:2px solid #0d1014}
+  .day{margin-bottom:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+  .day-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 15px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .day-head .d{font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.5px}
+  .day-head .d span{color:var(--amber)}
+  .day-head .meta{font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .day-head .actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+  .btn-edit,.btn-pdf{font-family:var(--mono);font-size:11px;padding:6px 10px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;transition:border-color .15s,color .15s}
+  .btn-edit:hover{border-color:var(--amber);color:var(--amber)}
+  .btn-edit:disabled{opacity:.4;cursor:not-allowed;border-color:var(--line);color:var(--faint)}
+  .btn-pdf:hover{border-color:var(--teal);color:var(--teal)}
+  .btn-pdf:disabled{opacity:.4;cursor:not-allowed}
+  .modal-back{position:fixed;inset:0;background:rgba(6,8,12,.72);display:none;align-items:center;justify-content:center;z-index:9999;padding:20px}
+  .modal-back.open{display:flex}
+  .modal{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  .modal.wide{width:min(520px,100%)}
+  .modal header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .modal header h3{margin:0;font-size:14px;font-weight:650}
+  .modal header p{margin:4px 0 0;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .modal .close{background:transparent;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;padding:0 2px}
+  .modal .close:hover{color:var(--ink)}
+  .modal .body{padding:14px 18px;max-height:min(52vh,420px);overflow:auto}
+  .modal .hint{font-size:11px;color:var(--faint);margin:0 0 12px;line-height:1.5}
+  .edit-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .edit-item{display:grid;grid-template-columns:28px 1fr auto auto auto;gap:10px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  .edit-item .n{font-family:var(--mono);font-size:12px;color:var(--amber);font-weight:700}
+  .edit-item .nm{font-size:13px;font-weight:500}
+  .edit-item .ha{font-family:var(--mono);font-size:11px;color:var(--faint);margin-top:2px}
+  .edit-item .day-sel{width:92px;padding:7px 8px;font-size:11px;border-radius:7px}
+  .edit-item .pilot-sel{width:110px;padding:7px 8px;font-size:11px;border-radius:7px}
+  .edit-item .move{display:flex;flex-direction:column;gap:4px}
+  .edit-item .move button{width:28px;height:24px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;font-size:12px;line-height:1}
+  .edit-item .move button:hover:not(:disabled){border-color:var(--amber);color:var(--amber)}
+  .edit-item .move button:disabled{opacity:.35;cursor:not-allowed}
+  .modal footer{display:flex;gap:10px;justify-content:flex-end;padding:14px 18px;border-top:1px solid var(--line);background:var(--panel2)}
+  .modal footer button{font-family:var(--mono);font-size:12px;padding:9px 14px;border-radius:8px;cursor:pointer;border:1px solid var(--line)}
+  .modal footer .cancel{background:transparent;color:var(--muted)}
+  .modal footer .cancel:hover{color:var(--ink)}
+  .modal footer .apply{background:var(--amber);color:#1a1205;border-color:var(--amber);font-weight:700}
+  .modal footer .apply:hover{filter:brightness(1.06)}
+  .modal footer .apply:disabled{opacity:.5;cursor:not-allowed}
+  .modal .field{margin-bottom:14px}
+  .modal .field label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px;font-weight:500}
+  .modal .field input,.modal .field select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:10px 11px;font-family:var(--mono);font-size:12.5px;outline:none}
+  .modal .field input:focus,.modal .field select:focus{border-color:var(--amber)}
+  .modal .field .ferr{font-family:var(--mono);font-size:11px;color:var(--red);margin-top:6px;display:none}
+  .modal .field .ferr.show{display:block}
+  .scope-opts{display:flex;flex-wrap:wrap;gap:8px}
+  .scope-opts label{display:flex;align-items:center;gap:8px;margin:0;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);cursor:pointer;font-size:12px;color:var(--ink);font-weight:500;transition:border-color .15s,color .15s}
+  .scope-opts label:hover{border-color:var(--amber)}
+  .scope-opts input{width:auto;margin:0;accent-color:var(--amber)}
+  .scope-opts label:has(input:checked){border-color:var(--amber);color:var(--amber)}
+  .scope-opts .ferr{flex-basis:100%;margin:0}
+  .ev{display:grid;grid-template-columns:96px 14px 1fr auto;gap:11px;align-items:center;padding:8px 15px;border-bottom:1px solid rgba(38,47,58,.5);font-size:13px}
+  .ev:last-child{border-bottom:none}
+  .ev .time{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .dot{width:10px;height:10px;border-radius:3px}
+  .ev.drive .dot{background:var(--blue)} .ev.map .dot{background:var(--teal)} .ev.lunch .dot{background:var(--amber)}
+  .ev .lab{font-weight:500}
+  .ev.lunch .lab{color:var(--amber)}
+  .ev .x{font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap}
+  .tag{font-family:var(--mono);font-size:9.5px;padding:1px 5px;border-radius:4px;border:1px solid var(--faint);color:var(--faint);margin-left:7px;vertical-align:middle}
+  .night{display:flex;align-items:center;gap:9px;padding:9px 15px;background:linear-gradient(90deg,rgba(163,113,247,.12),transparent);border-top:1px solid var(--line);font-size:12.5px;color:var(--grape);font-family:var(--mono)}
+  .night svg{width:15px;height:15px;flex:none}
+  .pilot-block{margin-bottom:26px}
+  .pilot-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 15px;border-radius:11px;border:1px solid var(--line);border-left-width:4px;background:var(--panel);margin-bottom:11px;flex-wrap:wrap}
+  .pilot-bar .pilot-bar-main{min-width:0;flex:1}
+  .pilot-bar .nm{font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.4px}
+  .pilot-bar .mt{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:3px}
+  .order{font-family:var(--mono);font-size:12px;line-height:2;color:var(--muted)}
+  .order b{color:var(--ink)} .order .arrow{margin:0 6px}
+  .empty{color:var(--faint);font-size:13px;text-align:center;padding:50px 20px;font-family:var(--mono)}
+  .err{color:var(--red);font-family:var(--mono);font-size:12px;margin-top:10px;white-space:pre-wrap}
+  .foot{margin-top:26px;font-size:11.5px;color:var(--faint);line-height:1.7;border-top:1px solid var(--line);padding-top:16px}
+  .out-h{font-family:var(--mono);font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);margin:22px 0 11px}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <img class="logo" src="data:image/webp;base64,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" alt="Drone Route">
+      <div>
+        <h1>Planejador de Rotas de Mapeamento</h1>
+        <div class="sub">Drone Route &middot; Techdengue</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- INPUT -->
+    <div class="card">
+      <h2><span class="n">01</span> Dados da operação</h2>
+      <div class="body">
+        <label>Ponto de partida (nome; latitude; longitude)</label>
+        <input id="start" value="Contagem; -19.900804; -44.078435">
+
+        <div class="seclbl">Equipe</div>
+        <div class="pilotrow">
+          <label>Número de pilotos<br><span style="color:var(--faint);font-size:11px">cada um cobre uma região, partindo do mesmo ponto</span></label>
+          <input id="pilots" value="1">
+        </div>
+        <div style="margin-top:10px">
+          <label>Divisão do trabalho</label>
+          <select id="mode">
+            <option value="hybrid" selected>Híbrido — equilibra a carga respeitando a geografia</option>
+            <option value="compact">Compacto — regiões mais fechadas (menos deslocamento)</option>
+          </select>
+        </div>
+
+        <div class="seclbl">Municípios</div>
+        <label>Municípios a mapear <span style="color:var(--faint)">— nome; lat; lon; hectares</span></label>
+        <textarea id="stops"></textarea>
+        <div class="hint">Separadores aceitos: ponto-e-vírgula, vírgula ou tabulação. Sem hectares, usa o valor padrão abaixo.</div>
+        <div class="import">
+          <label for="xlsx">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            Importar planilha (Excel / CSV)
+          </label>
+          <input type="file" id="xlsx" accept=".xlsx,.xls,.csv">
+          <span class="fname" id="fname"></span>
+        </div>
+
+        <div class="seclbl">Mapeamento</div>
+        <div class="params">
+          <div><label>Ritmo (ha / 30 min)</label><input id="rate" value="50"></div>
+          <div><label>ha padrão (se vazio)</label><input id="defHa" value="100"></div>
+          <div class="full"><label>Setup por área (min) — montagem, calibração e decolagem</label><input id="setup" value="15"></div>
+        </div>
+
+        <div class="seclbl">Jornada</div>
+        <div class="params">
+          <div><label>Início do dia</label><input id="ws" value="08:00"></div>
+          <div><label>Fim das atividades</label><input id="we" value="16:00"></div>
+          <div><label>Almoço (min)</label><input id="lunch" value="60"></div>
+          <div><label>Início do almoço</label><input id="lt" value="12:00"></div>
+        </div>
+
+        <div class="seclbl">Deslocamento</div>
+        <label class="chk full" style="margin-bottom:10px"><input type="checkbox" id="real" checked> Calcular distâncias reais por rodovia (OSRM)</label>
+        <div class="params">
+          <div><label>Buffer de trânsito (%)</label><input id="buffer" value="15"></div>
+          <div><label>Vel. média — modo estimativa</label><input id="speed" value="60"></div>
+          <div><label>Fator de estrada — estimativa</label><input id="wind" value="1.30"></div>
+          <label class="chk full" style="margin-top:4px"><input type="checkbox" id="ret" checked> Cada piloto retorna ao ponto de partida</label>
+        </div>
+
+        <button class="run" id="go">Gerar roteiro</button>
+        <button type="button" class="btn-export-route" id="exportRoute" disabled title="Gere o roteiro antes de exportar">Exportar rota</button>
+        <div class="err" id="err"></div>
+      </div>
+    </div>
+
+    <!-- OUTPUT -->
+    <div>
+      <div class="stats" id="stats"></div>
+      <p class="caption" id="caption"></p>
+      <div class="rstatus" id="routestatus" style="display:none"></div>
+      <div id="map"></div>
+      <div class="out-h" id="schedHdr" style="display:none">Cronograma por piloto</div>
+      <div id="schedule"><div class="empty">Preencha os dados e gere o roteiro.</div></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <b style="color:var(--muted)">Como ler:</b> a <i>ordem</i> das cidades é otimizada de fato (algoritmo exato até 13 paradas por piloto). Depois de definida a ordem, cada trecho é consultado no <b>OSRM</b> para obter distância e tempo <b>reais por rodovia</b>, que alimentam o cronograma e o traçado no mapa; o "buffer de trânsito" acrescenta uma folga sobre o tempo de fluxo livre. Se o roteamento estiver indisponível (ex.: dentro de algum sandbox), o app cai automaticamente na estimativa por linha reta — nesse caso, baixar o arquivo e abrir direto no navegador costuma resolver. Com vários pilotos, o território é dividido pelo modo escolhido: <b>híbrido</b> equilibra os hectares entre os pilotos transferindo apenas cidades de fronteira ao vizinho mais próximo (todos terminam mais perto do mesmo dia), e <b>compacto</b> prioriza regiões fechadas. A <b>duração da operação</b> é a do piloto que terminar por último. Use <b>Editar rota</b> para alterar ordem, dia ou piloto dos municípios e <b>Exportar rota</b> para baixar o planejamento em PDF.
+  </div>
+</div>
+
+<div class="modal-back" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <div class="modal">
+    <header>
+      <div>
+        <h3 id="editTitle">Editar rota</h3>
+        <p id="editSub"></p>
+      </div>
+      <button type="button" class="close" id="editClose" aria-label="Fechar">×</button>
+    </header>
+    <div class="body">
+      <p class="hint">Altere a <b>ordem</b> (▲▼), o <b>dia</b> ou o <b>piloto</b> de cada município. Ao aplicar, a sequência da rota, as distâncias, o mapa e o cronograma dos pilotos afetados são recalculados. Municípios movidos para um dia posterior só começam nesse dia (com pernoite se necessário); municípios movidos para outro piloto entram ao fim da rota dele, no dia escolhido.</p>
+      <ol class="edit-list" id="editList"></ol>
+    </div>
+    <footer>
+      <button type="button" class="cancel" id="editCancel">Cancelar</button>
+      <button type="button" class="apply" id="editApply">Aplicar e recalcular</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal-back" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+  <div class="modal">
+    <header>
+      <div>
+        <h3 id="exportTitle">Exportar PDF</h3>
+        <p id="exportSub"></p>
+      </div>
+      <button type="button" class="close" id="exportClose" aria-label="Fechar">×</button>
+    </header>
+    <div class="body">
+      <p class="hint">Informe os dados abaixo para gerar o roteiro diário em PDF.</p>
+      <div class="field" id="exportModeField">
+        <label>Modo de exportação</label>
+        <div class="scope-opts">
+          <label><input type="radio" name="exportMode" value="pilot" checked> Por piloto</label>
+          <label><input type="radio" name="exportMode" value="day"> Por dia</label>
+        </div>
+      </div>
+      <div class="field" id="exportScopeField" style="display:none">
+        <label>Exportar rota de</label>
+        <div class="scope-opts" id="exportScopeOpts"></div>
+      </div>
+      <div id="exportPilotFields"></div>
+      <div class="field">
+        <label for="exportStartDate">Data de início da rota</label>
+        <input id="exportStartDate" type="date">
+        <div class="ferr" id="exportDateErr">Informe a data de início da rota.</div>
+      </div>
+    </div>
+    <footer>
+      <button type="button" class="cancel" id="exportCancel">Cancelar</button>
+      <button type="button" class="apply" id="exportConfirm">Gerar PDF</button>
+    </footer>
+  </div>
+</div>
+
+<script>
+const PALETTE=['#ffb23e','#3dd68c','#5b8def','#a371f7','#ff6b6b','#2dd4bf','#f472b6','#facc15'];
+
+function haversine(a,b){const R=6371,r=Math.PI/180;
+  const dlat=(b.lat-a.lat)*r,dlon=(b.lon-a.lon)*r;
+  const x=Math.sin(dlat/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dlon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));}
+
+function solveTSP(nodes,ret){
+  const n=nodes.length;
+  const D=nodes.map(a=>nodes.map(b=>haversine(a,b)));
+  if(n<=1)return{order:[0]};
+  if(n<=13){
+    const m=n-1,FULL=(1<<m)-1,INF=1e18;
+    const dp=Array.from({length:1<<m},()=>new Array(n).fill(INF));
+    const par=Array.from({length:1<<m},()=>new Array(n).fill(-1));
+    for(let j=1;j<n;j++)dp[1<<(j-1)][j]=D[0][j];
+    for(let mask=0;mask<=FULL;mask++)for(let j=1;j<n;j++){
+      if(!((mask>>(j-1))&1)||dp[mask][j]>=INF)continue;
+      for(let k=1;k<n;k++){if((mask>>(k-1))&1)continue;
+        const nm=mask|(1<<(k-1)),nc=dp[mask][j]+D[j][k];
+        if(nc<dp[nm][k]){dp[nm][k]=nc;par[nm][k]=j;}}}
+    let best=INF,last=-1;
+    for(let j=1;j<n;j++){const c=dp[FULL][j]+(ret?D[j][0]:0);if(c<best){best=c;last=j;}}
+    const order=[];let mask=FULL,j=last;
+    while(j!==-1){order.push(j);const pj=par[mask][j];mask^=(1<<(j-1));j=pj;}
+    order.reverse();return{order:[0,...order]};
+  }else{
+    let unv=new Set(nodes.map((_,i)=>i));unv.delete(0);
+    let route=[0],cur=0;
+    while(unv.size){let b=Infinity,nx=-1;for(const k of unv)if(D[cur][k]<b){b=D[cur][k];nx=k;}route.push(nx);unv.delete(nx);cur=nx;}
+    const dist=r=>{let s=0;for(let i=0;i<r.length-1;i++)s+=D[r[i]][r[i+1]];if(ret)s+=D[r[r.length-1]][r[0]];return s;};
+    let imp=true;
+    while(imp){imp=false;for(let i=1;i<route.length-1;i++)for(let k=i+1;k<route.length;k++){
+      const nr=route.slice(0,i).concat(route.slice(i,k+1).reverse(),route.slice(k+1));
+      if(dist(nr)<dist(route)-1e-9){route=nr;imp=true;}}}
+    return{order:route};
+  }
+}
+
+function kmeans(points,k){
+  if(k>=points.length)return points.map(p=>[p]);
+  if(k<=1)return[points.slice()];
+  let centers=[{lat:points[0].lat,lon:points[0].lon}];
+  while(centers.length<k){let best=null,bd=-1;
+    for(const p of points){let dm=Infinity;for(const c of centers)dm=Math.min(dm,haversine(p,c));if(dm>bd){bd=dm;best=p;}}
+    centers.push({lat:best.lat,lon:best.lon});}
+  let assign=new Array(points.length).fill(0);
+  for(let it=0;it<60;it++){let changed=false;
+    points.forEach((p,i)=>{let bc=0,bd=Infinity;centers.forEach((c,ci)=>{const d=haversine(p,c);if(d<bd){bd=d;bc=ci;}});if(assign[i]!==bc){assign[i]=bc;changed=true;}});
+    centers=centers.map((c,ci)=>{const g=points.filter((_,i)=>assign[i]===ci);if(!g.length)return c;
+      return{lat:g.reduce((a,p)=>a+p.lat,0)/g.length,lon:g.reduce((a,p)=>a+p.lon,0)/g.length};});
+    if(!changed&&it>0)break;}
+  const cl=Array.from({length:k},()=>[]);points.forEach((p,i)=>cl[assign[i]].push(p));
+  for(let ci=0;ci<k;ci++)if(!cl[ci].length){const big=cl.reduce((a,b)=>a.length>=b.length?a:b);if(big.length>1)cl[ci].push(big.pop());}
+  return cl.filter(c=>c.length);
+}
+
+// Modo híbrido: equilibra a carga (ha) movendo só cidades de fronteira ao vizinho mais próximo
+function cstat(g){return{lat:g.reduce((a,s)=>a+s.lat,0)/g.length,lon:g.reduce((a,s)=>a+s.lon,0)/g.length};}
+// Devolve cidade que ficou claramente mais perto de outro piloto (evita "fora de mão")
+function repairOutliers(clusters){
+  if(clusters.length<2)return clusters;
+  let moved=true;
+  while(moved){
+    moved=false;
+    const cents=clusters.map(cstat);
+    for(let i=0;i<clusters.length;i++){
+      if(clusters[i].length<=1)continue;
+      for(const c of clusters[i].slice()){
+        const dOwn=haversine(c,cents[i]);
+        let best=i,bd=dOwn;
+        for(let j=0;j<clusters.length;j++){
+          if(j===i)continue;
+          const d=haversine(c,cents[j]);
+          // Só reatribui se estiver claramente mais perto do outro grupo
+          if(d<bd&&d<dOwn*0.75){best=j;bd=d;}
+        }
+        if(best!==i){
+          clusters[best].push(c);
+          clusters[i]=clusters[i].filter(x=>x!==c);
+          moved=true;break;
+        }
+      }
+      if(moved)break;
+    }
+  }
+  return clusters.filter(c=>c.length);
+}
+function balancedClusters(points,k){
+  let clusters=kmeans(points,k);
+  if(k<=1||clusters.length<2)return clusters;
+  const W=g=>g.reduce((a,s)=>a+(s.ha||0),0);
+  for(let iter=0;iter<400;iter++){
+    const loads=clusters.map(W),cents=clusters.map(cstat);
+    let hi=0;for(let i=1;i<clusters.length;i++)if(loads[i]>loads[hi])hi=i;
+    if(clusters[hi].length<=1)break;
+    const curMax=loads[hi];let best=null,bestMax=curMax,bestGeo=Infinity;
+    for(const c of clusters[hi]){
+      let tgt=-1,td=Infinity;
+      for(let j=0;j<clusters.length;j++){if(j===hi)continue;const d=haversine(c,cents[j]);if(d<td){td=d;tgt=j;}}
+      if(tgt<0)continue;
+      // Fronteira: só move se a cidade já está tão perto (ou mais) do alvo quanto do próprio grupo.
+      // Sem isso, com 2 regiões distantes o equilíbrio de ha cria outliers "fora de mão".
+      const dOwn=haversine(c,cents[hi]);
+      if(td>dOwn*1.05)continue;
+      const nl=loads.slice();nl[hi]-=(c.ha||0);nl[tgt]+=(c.ha||0);const nm=Math.max(...nl);
+      if(nm<bestMax-1e-9||(Math.abs(nm-bestMax)<1e-9&&td<bestGeo)){bestMax=nm;bestGeo=td;best={c,tgt};}
+    }
+    if(!best||bestMax>=curMax-1e-9)break;
+    clusters[best.tgt].push(best.c);clusters[hi]=clusters[hi].filter(x=>x!==best.c);
+  }
+  return repairOutliers(clusters);
+}
+
+const MAP_HARD_END=17*60; // mapeamento pode ir até 17:00 se couber; senão corta em P.we (16:00)
+
+function buildSchedule(start,stops,order,P,legs){
+  const nodes=[start,...stops];
+  const haPerHour=P.rate*2;
+  const tasks=[];let li=0;
+  for(let i=1;i<order.length;i++){
+    const to=nodes[order[i]];const leg=legs[li++];
+    const minDay=to.minDay>0?to.minDay:null;
+    tasks.push({type:'drive',km:leg.km,minutes:leg.minutes,toName:to.name,minDay});
+    tasks.push({type:'map',name:to.name,ha:to.ha,minutes:P.setup+(to.ha/haPerHour*60),minDay});
+  }
+  if(P.ret&&stops.length){const leg=legs[li++];
+    tasks.push({type:'drive',km:leg.km,minutes:leg.minutes,toName:start.name,minDay:null});}
+  let day=1,t=P.ws,lunchDone=false,pos=start.name;
+  const events=[],nights=[];let totalKm=0,totalMapMin=0;
+  function lay(task){
+    if(task.minDay&&day<task.minDay){
+      while(day<task.minDay){nights.push({day,place:pos});day++;t=P.ws;lunchDone=false;}
+    }
+    let rem=task.minutes;
+    let taskStartedAt=null;
+    const nightLoc=task.type==='drive'?('em trânsito → '+task.toName):task.name;
+    while(rem>1e-6){
+      let boundary=(!lunchDone&&t<P.lt)?P.lt:P.we;
+      let avail=boundary-t;
+      // Deslocamento: nunca quebra a noite no meio — termina no mesmo dia
+      const finishDriveToday=task.type==='drive'&&boundary===P.we&&taskStartedAt!=null;
+      // Mapeamento: regra 16:00; estende até 17:00 só se der para concluir até lá
+      const finishMapBy17=task.type==='map'&&boundary===P.we&&(t+rem)<=MAP_HARD_END&&t<MAP_HARD_END;
+      if(avail<=1e-6){
+        if(!lunchDone&&boundary===P.lt){events.push({day,s:t,e:t+P.lunch,type:'lunch',label:'Almoço'});t+=P.lunch;lunchDone=true;continue;}
+        if(finishDriveToday||finishMapBy17){
+          if(taskStartedAt==null)taskStartedAt=t;
+          const take=rem;
+          const end=t+take;
+          events.push({day,s:t,e:end,type:task.type,
+            label:task.type==='drive'?('Deslocamento → '+task.toName):('Mapeamento · '+task.name),
+            name:task.type==='map'?task.name:undefined,
+            km:task.type==='drive'?task.km:undefined,ha:task.type==='map'?task.ha:undefined,
+            partial:false,overtime:task.type==='map'&&end>P.we});
+          if(task.type==='drive')totalKm+=task.km;else totalMapMin+=take;
+          t=end;rem=0;
+          break;
+        }
+        nights.push({day,place:pos});day++;t=P.ws;lunchDone=false;taskStartedAt=null;continue;}
+      let take=Math.min(rem,avail);
+      if(boundary===P.we&&rem>avail){
+        if(task.type==='drive')take=rem; // deslocamento termina hoje
+        else if(finishMapBy17)take=rem; // mapeamento cabe até 17:00
+      }
+      if(taskStartedAt==null)taskStartedAt=t;
+      const end=t+take;
+      events.push({day,s:t,e:end,type:task.type,
+        label:task.type==='drive'?('Deslocamento → '+task.toName):('Mapeamento · '+task.name),
+        name:task.type==='map'?task.name:undefined,
+        km:task.type==='drive'?task.km:undefined,ha:task.type==='map'?task.ha:undefined,
+        partial:take<task.minutes-1e-6,
+        overtime:task.type==='map'&&end>P.we});
+      t=end;rem-=take;
+      if(task.type==='drive')totalKm+=task.km*(take/task.minutes);else totalMapMin+=take;
+      if(rem>1e-6){
+        if(!lunchDone&&boundary===P.lt){events.push({day,s:t,e:t+P.lunch,type:'lunch',label:'Almoço'});t+=P.lunch;lunchDone=true;}
+        else{nights.push({day,place:nightLoc});day++;t=P.ws;lunchDone=false;taskStartedAt=null;}}
+    }
+    pos=task.type==='drive'?task.toName:task.name;
+  }
+  tasks.forEach(lay);
+  return{events,nights,totalKm,totalMapMin,days:day};
+}
+
+const pad=n=>String(n).padStart(2,'0');
+const fmt=m=>pad(Math.floor(m/60)%24)+':'+pad(Math.round(m%60));
+const dur=m=>{m=Math.round(m);const h=Math.floor(m/60),x=m%60;return h?(h+'h'+(x?pad(x):'')):(x+'min');};
+const parseTime=s=>{const m=String(s).split(':');return (+m[0])*60+(+(m[1]||0));};
+const parseLine=l=>l.split(/[;,\t]+/).map(s=>s.trim()).filter(s=>s!=='');
+
+// ---------- Importação de planilha (Excel/CSV) ----------
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+function cellNum(v){if(typeof v==='number')return v;if(v==null)return NaN;
+  let s=String(v).trim().replace(/\s+/g,'');
+  if(s.indexOf(',')>-1&&s.indexOf('.')===-1)s=s.replace(',','.');
+  return parseFloat(s);}
+function twoCoords(v){const m=String(v).match(/-?\d+[.,]?\d*/g);
+  if(!m||m.length<2)return null;
+  return[parseFloat(m[0].replace(',','.')),parseFloat(m[1].replace(',','.'))];}
+function rowsToStops(rows){
+  rows=rows.filter(r=>r.some(c=>String(c).trim()!==''));
+  if(!rows.length)throw new Error('Planilha vazia.');
+  const h=rows[0].map(norm);
+  let iName=-1,iLat=-1,iLon=-1,iCoord=-1,iHa=-1;
+  h.forEach((c,i)=>{
+    if(iCoord<0&&/coord/.test(c))iCoord=i;
+    if(iName<0&&/(munic|cidade|nome|local)/.test(c))iName=i;
+    if(iLat<0&&/lat/.test(c))iLat=i;
+    if(iLon<0&&/(lon|lng|long)/.test(c))iLon=i;
+    if(iHa<0&&(/hectar/.test(c)||/area|área/.test(c)||c==='ha'))iHa=i;
+  });
+  const hasHeader=iName>=0||iLat>=0||iCoord>=0;
+  let data,cN,cLa,cLo,cC,cH;
+  if(hasHeader){data=rows.slice(1);cN=iName;cLa=iLat;cLo=iLon;cC=iCoord;cH=iHa;}
+  else{ // sem cabeçalho: adivinha posição
+    data=rows;cN=0;
+    const s=rows[0];
+    if(s.length>=2&&twoCoords(s[1])&&(s.length<3||isNaN(cellNum(s[2])))){cC=1;cH=s.length>=3?2:-1;cLa=-1;cLo=-1;}
+    else{cLa=1;cLo=2;cC=-1;cH=s.length>=4?3:-1;}
+  }
+  const lines=[];
+  data.forEach(r=>{
+    const name=String((cN>=0?r[cN]:'')||'').trim();
+    if(!name)return;
+    let lat,lon;
+    if(cC>=0){const t=twoCoords(r[cC]);if(!t)return;[lat,lon]=t;}
+    else{lat=cellNum(r[cLa]);lon=cellNum(r[cLo]);}
+    if(isNaN(lat)||isNaN(lon))return;
+    const ha=cH>=0?cellNum(r[cH]):NaN;
+    lines.push(`${name}; ${lat}; ${lon}${isNaN(ha)?'':'; '+ha}`);
+  });
+  if(!lines.length)throw new Error('Não identifiquei municípios/coordenadas. Confira se há colunas de nome e de latitude/longitude (ou uma coluna de coordenadas).');
+  return lines.join('\n');
+}
+function importFile(file){
+  const err=document.getElementById('err');err.textContent='';
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+      document.getElementById('stops').value=rowsToStops(rows);
+      document.getElementById('fname').textContent='✓ '+file.name;
+      run();
+    }catch(e){err.textContent='⚠ '+e.message;}
+  };
+  reader.onerror=()=>{err.textContent='⚠ Falha ao ler o arquivo.';};
+  reader.readAsArrayBuffer(file);
+}
+
+let map,layerGroup;
+function drawMap(start,pilotsData){
+  if(!map){map=L.map('map',{zoomControl:true,attributionControl:false}).setView([start.lat,start.lon],7);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(map);}
+  if(layerGroup)layerGroup.remove();
+  layerGroup=L.layerGroup().addTo(map);
+  const all=[[start.lat,start.lon]];
+  pilotsData.forEach(pd=>{
+    const pts=pd.order.map(i=>[pd.nodes[i].lat,pd.nodes[i].lon]);
+    pts.forEach(p=>all.push(p));
+    const line=pd.color;
+    const linePts=pd.geo?pd.geo:pts.concat(P_ret?[[start.lat,start.lon]]:[]);
+    L.polyline(linePts,{color:line,weight:pd.geo?3:2.5,opacity:.85,dashArray:pd.geo?null:'6,5'}).addTo(layerGroup);
+    pd.order.slice(1).forEach((idx,k)=>{const n=pd.nodes[idx];
+      L.marker([n.lat,n.lon],{icon:L.divIcon({className:'',html:`<div class="pin" style="background:${line};box-shadow:0 0 0 2px ${line}">${k+1}</div>`,iconSize:[23,23],iconAnchor:[11,11]})})
+        .addTo(layerGroup).bindPopup(`<b>${k+1}. ${n.name}</b><br>${n.ha} ha · ${pd.label}`);});
+  });
+  L.marker([start.lat,start.lon],{icon:L.divIcon({className:'',html:'<div class="pin" style="background:#fff;box-shadow:0 0 0 2px #fff">S</div>',iconSize:[23,23],iconAnchor:[11,11]})})
+    .addTo(layerGroup).bindPopup('<b>'+start.name+'</b><br>partida / retorno');
+  map.fitBounds(L.latLngBounds(all).pad(0.18));
+  setTimeout(()=>map.invalidateSize(),120);
+}
+
+const PILOT_NAMES=['Dangel','Gabriel','Paulo','Weverson'];
+let P_ret=true;
+let lastState=null; // {start,P,useReal,pilotsData,stops}
+let editCtx=null;   // {pilotIdx,day,items:[{name,day}]}
+let exportCtx=null; // {pilotIdx,day}
+let exportMeta={startDate:'',pilotNames:{}}; // reutiliza nas próximas exportações
+
+function todayISO(){
+  const d=new Date();
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+}
+function addDaysISO(iso,n){
+  const [y,m,d]=iso.split('-').map(Number);
+  const dt=new Date(y,m-1,d+n);
+  return dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate());
+}
+function formatDateBR(iso){
+  if(!iso)return '';
+  const [y,m,d]=iso.split('-');
+  return d+'/'+m+'/'+y;
+}
+function slugName(s){
+  return pdfTxt(s).toLowerCase().trim().replace(/\s+/g,'-').replace(/[^a-z0-9\-]/g,'')||'piloto';
+}
+
+// ---------- Resolução de distâncias dos trechos ----------
+function estimateLegs(nodes,order,P){
+  const legs=[];
+  for(let i=1;i<order.length;i++){const km=haversine(nodes[order[i-1]],nodes[order[i]])*P.wind;legs.push({km,minutes:km/P.speed*60});}
+  if(P.ret&&order.length>1){const km=haversine(nodes[order[order.length-1]],nodes[0])*P.wind;legs.push({km,minutes:km/P.speed*60});}
+  return legs;
+}
+async function osrmLegs(nodes,order,P){
+  const wp=order.map(i=>nodes[i]);
+  if(P.ret&&order.length>1)wp.push(nodes[0]);
+  const coords=wp.map(n=>`${n.lon},${n.lat}`).join(';');
+  const url=`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&annotations=distance,duration`;
+  const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),12000);
+  let j;
+  try{const res=await fetch(url,{signal:ctrl.signal});if(!res.ok)throw new Error('OSRM '+res.status);j=await res.json();}
+  finally{clearTimeout(to);}
+  if(j.code!=='Ok'||!j.routes||!j.routes[0])throw new Error('rota não encontrada');
+  const legs=j.routes[0].legs.map(l=>({km:l.distance/1000,minutes:(l.duration/60)*P.buffer}));
+  const geo=j.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]);
+  return{legs,geo};
+}
+
+function citiesForDay(pd,day){
+  const names=[],seen=new Set();
+  pd.R.events.forEach(e=>{
+    if(e.day===day&&e.type==='map'&&e.name&&!seen.has(e.name)){seen.add(e.name);names.push(e.name);}
+  });
+  return names;
+}
+
+function cityDayMap(pd){
+  const m=new Map();
+  pd.R.events.forEach(e=>{
+    if(e.type==='map'&&e.name&&!m.has(e.name))m.set(e.name,e.day);
+  });
+  return m;
+}
+
+function updateOutputs(){
+  if(!lastState)return;
+  const {start,pilotsData,stops}=lastState;
+  const totalHa=stops.reduce((a,s)=>a+s.ha,0);
+  const sumKm=pilotsData.reduce((a,p)=>a+p.R.totalKm,0);
+  const sumMap=pilotsData.reduce((a,p)=>a+p.R.totalMapMin,0);
+  const sumNights=pilotsData.reduce((a,p)=>a+p.R.nights.length,0);
+  const makespan=Math.max(...pilotsData.map(p=>p.R.days));
+  const sumDays=pilotsData.reduce((a,p)=>a+p.R.days,0);
+
+  document.getElementById('stats').innerHTML=[
+    ['amber',stops.length,'municípios'],
+    ['blue',pilotsData.length,pilotsData.length>1?'pilotos':'piloto'],
+    ['teal',totalHa.toLocaleString('pt-BR')+' ha','área total'],
+    ['teal',dur(sumMap),'tempo de voo'],
+    ['blue',Math.round(sumKm).toLocaleString('pt-BR')+' km','deslocamento'],
+    ['grape',makespan+(makespan>1?' dias':' dia'),'duração'],
+  ].map(([c,v,l])=>`<div class="stat ${c}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+
+  document.getElementById('caption').textContent =
+    pilotsData.length>1
+    ? `Operação concluída em ${makespan} ${makespan>1?'dias':'dia'} (o piloto mais carregado define o prazo). Somados: ${sumDays} dias-piloto e ${sumNights} pernoites de hotel.`
+    : `${makespan} ${makespan>1?'dias':'dia'} de operação · ${sumNights} ${sumNights===1?'pernoite':'pernoites'}.`;
+
+  drawMap(start,pilotsData);
+  renderSchedule();
+  const exportBtn=document.getElementById('exportRoute');
+  if(exportBtn){exportBtn.disabled=false;exportBtn.title='Exportar rota em PDF';}
+}
+
+function renderSchedule(){
+  if(!lastState)return;
+  const {start,P,pilotsData}=lastState;
+  document.getElementById('schedHdr').style.display='block';
+  let html='';
+  pilotsData.forEach((pd,pi)=>{
+    const ha=pd.grp.reduce((a,s)=>a+s.ha,0);
+    const seq=pd.order.map(i=>pd.nodes[i].name);
+    html+=`<div class="pilot-block">`;
+    html+=`<div class="pilot-bar" style="border-left-color:${pd.color}">`+
+      `<div class="pilot-bar-main">`+
+        `<div class="nm" style="color:${pd.color}">${pd.label}</div>`+
+        `<div class="mt">${pd.grp.length} cidades · ${ha} ha · ${Math.round(pd.R.totalKm)} km · ${pd.R.days} ${pd.R.days>1?'dias':'dia'}</div>`+
+      `</div>`+
+    `</div>`;
+    html+=`<div class="order" style="margin:0 4px 12px">`+
+      seq.map((s,i)=>i===0?`<b style="color:${pd.color}">${s}</b>`:`<b>${i}.</b> ${s}`).join(`<span class="arrow" style="color:${pd.color}">→</span>`)+
+      (P.ret?`<span class="arrow" style="color:${pd.color}">↩</span><b style="color:${pd.color}">${start.name}</b>`:'')+`</div>`;
+    const byDay={};pd.R.events.forEach(e=>{(byDay[e.day]=byDay[e.day]||[]).push(e);});
+    const nightByDay={};pd.R.nights.forEach(n=>nightByDay[n.day]=n.place);
+    Object.keys(byDay).map(Number).sort((a,b)=>a-b).forEach(d=>{
+      const evs=byDay[d];
+      const work=evs.filter(e=>e.type!=='lunch').reduce((a,e)=>a+(e.e-e.s),0);
+      const dayCities=citiesForDay(pd,d);
+      const canEdit=dayCities.length>=1;
+      html+=`<div class="day"><div class="day-head"><div class="d">DIA <span>${pad(d)}</span></div>`+
+        `<div class="actions"><div class="meta">${fmt(evs[0].s)}–${fmt(evs[evs.length-1].e)} · jornada ${dur(work)}</div>`+
+        `<button type="button" class="btn-edit" data-pilot="${pi}" data-day="${d}" ${canEdit?'':'disabled'} title="${canEdit?'Reordenar ou mudar o dia dos municípios':'Sem municípios para editar neste dia'}">Editar rota</button></div></div>`;
+      evs.forEach(e=>{
+        let x = e.km!==undefined ? Math.round(e.km)+' km · '+dur(e.e-e.s)
+               : e.ha!==undefined ? e.ha+' ha · '+dur(e.e-e.s) : dur(e.e-e.s);
+        const tags=(e.partial?'<span class="tag">continua</span>':'')
+          +(e.overtime?'<span class="tag">até 17:00</span>':'');
+        html+=`<div class="ev ${e.type}"><div class="time">${fmt(e.s)}–${fmt(e.e)}</div>`+
+          `<div class="dot"></div><div class="lab">${e.label}${tags}</div>`+
+          `<div class="x">${x}</div></div>`;});
+      if(nightByDay[d])html+=`<div class="night"><svg viewBox="0 0 24 24" fill="none" stroke="#a371f7" stroke-width="1.7"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Pernoite — ${nightByDay[d]}</div>`;
+      html+=`</div>`;
+    });
+    html+=`</div>`;
+  });
+  document.getElementById('schedule').innerHTML=html;
+}
+
+function closeEditModal(){
+  document.getElementById('editModal').classList.remove('open');
+  editCtx=null;
+}
+
+
+// Texto seguro p/ Helvetica/WinAnsi (sem CDN) — remove acentos e simbolos especiais
+function pdfTxt(s){
+  return String(s??'')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/–|—/g,'-')
+    .replace(/→|↩/g,'>')
+    .replace(/·/g,'|')
+    .replace(/[✓✔⚠○◐⏳]/g,'')
+    .replace(/[^\x20-\x7E]/g,'?');
+}
+
+function pdfEscape(s){
+  return pdfTxt(s).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+}
+
+function wrapPdfText(str,maxChars){
+  const words=pdfTxt(str).split(/\s+/).filter(Boolean);
+  const lines=[];let cur='';
+  words.forEach(w=>{
+    const next=cur?cur+' '+w:w;
+    if(next.length<=maxChars)cur=next;
+    else{if(cur)lines.push(cur);cur=w.length>maxChars?w.slice(0,maxChars):w;}
+  });
+  if(cur)lines.push(cur);
+  return lines.length?lines:[''];
+}
+
+// Logo TECH.DENGUE embutida no PDF (JPEG base64, fundo branco)
+const TECH_LOGO={w:640,h:176,b64:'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'};
+let _techLogoBin=null;
+function techLogoBin(){return _techLogoBin||(_techLogoBin=atob(TECH_LOGO.b64));}
+
+// Gerador PDF minimo embutido (sem dependencia externa / funciona em file://)
+function buildSimplePdf(drawPages){
+  const pages=[];
+  let ops=[];
+  const pageW=595.28,pageH=841.89; // A4 pt
+  const api={
+    pageW,pageH,
+    newPage(){if(ops.length)pages.push(ops);ops=[];},
+    text(str,x,y,size,bold,color){
+      const font=bold?'F2':'F1';
+      const pre=color?color+' rg ':'';
+      const post=color?' 0 0 0 rg':'';
+      ops.push(`${pre}BT /${font} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${(pageH-y).toFixed(2)} Tm (${pdfEscape(str)}) Tj ET${post}`);
+    },
+    line(x1,y1,x2,y2,w,color){
+      const pre=color?color+' RG ':'';
+      const post=color?' 0 0 0 RG':'';
+      ops.push(`${pre}${(w||0.6).toFixed(2)} w ${x1.toFixed(2)} ${(pageH-y1).toFixed(2)} m ${x2.toFixed(2)} ${(pageH-y2).toFixed(2)} l S${post}`);
+    },
+    rect(x,y,w,h,fill){
+      const yb=pageH-y-h;
+      if(fill)ops.push(`${fill} rg ${x.toFixed(2)} ${yb.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f 0 0 0 rg`);
+      else ops.push(`${x.toFixed(2)} ${yb.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S`);
+    },
+    image(x,y,w,h){ // logo TECH.DENGUE
+      ops.push(`q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${(pageH-y-h).toFixed(2)} cm /Logo Do Q`);
+    }
+  };
+  drawPages(api);
+  if(ops.length)pages.push(ops);
+
+  // Rodape padrao em todas as paginas (linha, credito e paginacao)
+  const total=pages.length;
+  pages.forEach((p,i)=>{
+    const fy=(pageH-28).toFixed(2);
+    p.push(`0.78 0.78 0.78 RG 0.5 w 30 ${(pageH-(pageH-28)).toFixed(2)} m ${(pageW-30).toFixed(2)} ${(pageH-(pageH-28)).toFixed(2)} l S 0 0 0 RG`);
+    p.push(`0.45 0.45 0.45 rg BT /F1 6.5 Tf 1 0 0 1 30 ${(pageH-(pageH-16)).toFixed(2)} Tm (${pdfEscape('Gerado pelo Planejador de Rotas de Mapeamento  |  TECH.DENGUE')}) Tj ET 0 0 0 rg`);
+    const pg='Pagina '+(i+1)+' de '+total;
+    p.push(`0.45 0.45 0.45 rg BT /F1 6.5 Tf 1 0 0 1 ${(pageW-30-pg.length*3.3).toFixed(2)} ${(pageH-(pageH-16)).toFixed(2)} Tm (${pdfEscape(pg)}) Tj ET 0 0 0 rg`);
+  });
+
+  const objs=[];
+  const addObj=content=>{objs.push(content);return objs.length;};
+
+  const font1=addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const font2=addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const logoBin=techLogoBin();
+  const imgId=addObj(`<< /Type /XObject /Subtype /Image /Width ${TECH_LOGO.w} /Height ${TECH_LOGO.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoBin.length} >>\nstream\n${logoBin}\nendstream`);
+  const contentIds=pages.map(p=>{
+    const stream=p.join('\n');
+    return addObj(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  });
+  const pageIds=contentIds.map(cid=>addObj('placeholder'));
+  const pagesId=addObj(`<< /Type /Pages /Kids [${pageIds.map(id=>id+' 0 R').join(' ')}] /Count ${pageIds.length} >>`);
+  pageIds.forEach((id,i)=>{
+    objs[id-1]=`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Contents ${contentIds[i]} 0 R /Resources << /Font << /F1 ${font1} 0 R /F2 ${font2} 0 R >> /XObject << /Logo ${imgId} 0 R >> >> >>`;
+  });
+  const catalogId=addObj(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+
+  let out='%PDF-1.4\n';
+  const offsets=[0];
+  objs.forEach((body,i)=>{
+    offsets.push(out.length);
+    out+=`${i+1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref=out.length;
+  out+=`xref\n0 ${objs.length+1}\n`;
+  out+='0000000000 65535 f \n';
+  for(let i=1;i<=objs.length;i++)out+=String(offsets[i]).padStart(10,'0')+' 00000 n \n';
+  out+=`trailer\n<< /Size ${objs.length+1} /Root ${catalogId} 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  // saida binaria (latin-1): necessario por causa do JPEG embutido
+  const bytes=new Uint8Array(out.length);
+  for(let i=0;i<out.length;i++)bytes[i]=out.charCodeAt(i)&0xff;
+  return new Blob([bytes],{type:'application/pdf'});
+}
+
+// Cabecalho padrao: logo TECH.DENGUE + titulo + subtitulo. Retorna o y inicial do conteudo.
+function drawPdfHeader(pdf,title,subtitle){
+  const L=30,R=pdf.pageW-30;
+  const lw=112,lh=lw*TECH_LOGO.h/TECH_LOGO.w;
+  pdf.image(L,16,lw,lh);
+  pdf.text(title,R-title.length*7.2,28,13,true);
+  if(subtitle)pdf.text(subtitle,R-subtitle.length*4.3,41,8.5,false,'0.35 0.35 0.35');
+  pdf.line(L,54,R,54,1.1,'0.10 0.42 0.55');
+  return 66;
+}
+
+function downloadBlob(blob,filename){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=filename;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+
+function fmtHa(n){
+  const v=Math.round((Number(n)||0)*100)/100;
+  return v.toFixed(2).replace('.',',');
+}
+
+function getExportScopeTargets(){
+  if(!lastState)return[];
+  const multi=lastState.pilotsData.length>1;
+  if(!multi)return[exportCtx?.pilotIdx||0];
+  const checked=document.querySelector('#exportScopeOpts input[name="exportScope"]:checked');
+  if(!checked||checked.value==='all')return lastState.pilotsData.map((_,i)=>i);
+  const idx=Number(checked.value);
+  return Number.isFinite(idx)?[idx]:[exportCtx?.pilotIdx||0];
+}
+
+function renderExportNameFields(targets){
+  const fields=document.getElementById('exportPilotFields');
+  const focusIdx=targets.includes(exportCtx.pilotIdx)?exportCtx.pilotIdx:targets[0];
+  fields.innerHTML=targets.map(i=>{
+    const saved=exportMeta.pilotNames[i]||'';
+    const idxLabel='Piloto '+(i+1);
+    const highlight=i===focusIdx?'border-color:var(--amber)':'';
+    return `<div class="field">
+      <label for="exportPilotName${i}">Nome do ${idxLabel}</label>
+      <select id="exportPilotName${i}" style="${highlight}" data-pilot-idx="${i}">
+        <option value="">Selecione o piloto…</option>
+        ${PILOT_NAMES.map(n=>`<option value="${n}" ${saved===n?'selected':''}>${n}</option>`).join('')}
+      </select>
+      <div class="ferr" id="exportPilotErr${i}">Selecione o nome do ${idxLabel}.</div>
+    </div>`;
+  }).join('');
+  return focusIdx;
+}
+
+function syncExportModalUi(){
+  if(!exportCtx||!lastState)return;
+  const multi=lastState.pilotsData.length>1;
+  const isRoute=exportCtx.day==null;
+  const targets=getExportScopeTargets();
+  const focusIdx=renderExportNameFields(targets);
+  const scopeLabel=targets.length>1?'Todos os pilotos'
+    :(exportMeta.pilotNames[targets[0]]||lastState.pilotsData[targets[0]]?.label||('Piloto '+(targets[0]+1)));
+  document.getElementById('exportSub').textContent=isRoute
+    ? scopeLabel+' · Rota completa'
+    : scopeLabel+' · Dia '+pad(exportCtx.day);
+  document.getElementById('exportConfirm').textContent='Gerar PDF';
+  const hint=document.querySelector('#exportModal .hint');
+  if(hint){
+    hint.textContent=targets.length>1
+      ?'Informe o nome de cada piloto e a data de início. Será gerado um PDF com a rota de todos.'
+      :'Informe o nome do piloto e a data de início para exportar a rota.';
+  }
+  document.querySelector('#exportModal .modal')?.classList.toggle('wide',multi||targets.length>1);
+  return focusIdx;
+}
+
+function openExportModal(pilotIdx,day){
+  if(!lastState)return;
+  const multi=lastState.pilotsData.length>1;
+  exportCtx={pilotIdx,day}; // day=null => rota completa
+  document.getElementById('exportDateErr').classList.remove('show');
+
+  const scopeField=document.getElementById('exportScopeField');
+  const scopeOpts=document.getElementById('exportScopeOpts');
+  if(multi){
+    scopeField.style.display='block';
+    scopeOpts.innerHTML=`<label><input type="radio" name="exportScope" value="all" checked> Todos os pilotos</label>`+
+      lastState.pilotsData.map((p,i)=>{
+        const label=exportMeta.pilotNames[i]||('Piloto '+(i+1));
+        return `<label><input type="radio" name="exportScope" value="${i}"> ${label}</label>`;
+      }).join('');
+  }else{
+    scopeField.style.display='none';
+    scopeOpts.innerHTML='';
+  }
+
+  const focusIdx=syncExportModalUi();
+  document.getElementById('exportStartDate').value=exportMeta.startDate||todayISO();
+  document.getElementById('exportModal').classList.add('open');
+  setTimeout(()=>{
+    document.getElementById('exportPilotName'+focusIdx)?.focus()
+      ||document.getElementById('exportStartDate').focus();
+  },50);
+}
+
+function closeExportModal(){
+  document.getElementById('exportModal').classList.remove('open');
+  exportCtx=null;
+}
+
+function confirmExportPdf(){
+  if(!exportCtx||!lastState)return;
+  const startDate=document.getElementById('exportStartDate').value;
+  document.getElementById('exportDateErr').classList.remove('show');
+  let ok=true;
+
+  const targets=getExportScopeTargets().slice();
+  if(!targets.length)return;
+  targets.forEach(i=>{
+    const inp=document.getElementById('exportPilotName'+i);
+    const ferr=document.getElementById('exportPilotErr'+i);
+    ferr?.classList.remove('show');
+    const val=(inp?.value||'').trim();
+    if(!val){ferr?.classList.add('show');ok=false;}
+    else{
+      exportMeta.pilotNames[i]=val;
+      lastState.pilotsData[i].label=val;
+    }
+  });
+  if(!startDate){document.getElementById('exportDateErr').classList.add('show');ok=false;}
+  if(!ok){
+    const firstBad=targets.find(i=>document.getElementById('exportPilotErr'+i)?.classList.contains('show'));
+    if(firstBad!==undefined)document.getElementById('exportPilotName'+firstBad)?.focus();
+    else document.getElementById('exportStartDate')?.focus();
+    return;
+  }
+
+  exportMeta.startDate=startDate;
+  const {day}=exportCtx;
+  const isRoute=day==null;
+  const modeRadio=document.querySelector('input[name="exportMode"]:checked');
+  const exportMode=modeRadio?modeRadio.value:'day';
+  closeExportModal();
+  if(lastState.pilotsData.length>1)updateOutputs();
+
+  const exportBtn=document.getElementById('exportRoute');
+  if(exportBtn){exportBtn.disabled=true;exportBtn.textContent='Gerando…';}
+  try{
+    if(isRoute){
+      if(exportMode==='day')generateDayGroupedPdf(targets,startDate);
+      else generateRoutesPdf(targets,startDate);
+    }else{
+      targets.forEach(pi=>{
+        generateDayPdf(pi,day,{pilotName:exportMeta.pilotNames[pi],startDate});
+      });
+    }
+  }finally{
+    if(exportBtn){exportBtn.disabled=false;exportBtn.textContent='Exportar rota';}
+  }
+}
+
+
+function generateDayPdf(pilotIdx,day,meta){
+  if(!lastState)return;
+  const pd=lastState.pilotsData[pilotIdx];
+  const mapEvs=pd.R.events.filter(e=>e.day===day&&e.type==='map');
+  if(!mapEvs.length)return;
+  const err=document.getElementById('err');err.textContent='';
+  const dayDateISO=addDaysISO(meta.startDate,day-1);
+  const pilotLabel=meta.pilotName||pd.label;
+  try{
+    const blob=buildSimplePdf(pdf=>{
+      const bottom=pdf.pageH-36;
+      const dayDateBR=formatDateBR(dayDateISO);
+      const y0=drawPdfHeader(pdf,'ROTEIRO DIARIO','Dia '+pad(day)+'  -  '+dayDateBR+'  -  '+pdfTxt(pilotLabel));
+      drawPilotDayTable(pdf,pilotIdx,day,meta,y0,bottom);
+    });
+    const fname=`rota-${slugName(pilotLabel)}-dia-${pad(day)}-${dayDateISO}.pdf`;
+    downloadBlob(blob,fname);
+  }catch(e){
+    err.textContent='⚠ Falha ao exportar PDF: '+(e.message||e);
+  }
+}
+
+/** Exporta um ou mais pilotos — tabela por piloto, sem separacao por dia. */
+function generateRoutesPdf(targets,startDate){
+  if(!lastState||!targets.length)return;
+  const err=document.getElementById('err');err.textContent='';
+  const names=targets.map(pi=>exportMeta.pilotNames[pi]||lastState.pilotsData[pi].label);
+  try{
+    const blob=buildSimplePdf(pdf=>{
+      const bottom=pdf.pageH-36;
+      const sub='Inicio: '+formatDateBR(startDate)+'  -  '+targets.length+(targets.length>1?' pilotos':' piloto');
+      let y=drawPdfHeader(pdf,'ROTA COMPLETA POR PILOTO',sub);
+
+      targets.forEach((pi,ti)=>{
+        const pd=lastState.pilotsData[pi];
+        const pilotLabel=names[ti];
+        const meta={pilotName:pilotLabel,startDate};
+        const allMapEvs=[];
+        const seenCoords=new Set();
+        pd.R.events.forEach(e=>{
+          if(e.type==='map'){
+            const node=pd.grp.find(g=>g.name===e.name&&!seenCoords.has(g.lat+'|'+g.lon));
+            const key=node?(node.lat+'|'+node.lon):null;
+            if(key&&!seenCoords.has(key)){
+              seenCoords.add(key);
+              allMapEvs.push(e);
+            }else if(!key){
+              allMapEvs.push(e);
+            }
+          }
+        });
+        if(!allMapEvs.length)return;
+
+        if(ti>0)y+=10;
+        const result=drawPilotDayTable(pdf,pi,null,meta,y,bottom,allMapEvs);
+        if(result&&result.ok)y=result.y+4;
+      });
+    });
+
+    const fname=targets.length>1
+      ?`rota-todos-pilotos-${startDate}.pdf`
+      :`rota-${slugName(names[0])}-completa-${startDate}.pdf`;
+    downloadBlob(blob,fname);
+  }catch(e){
+    err.textContent='⚠ Falha ao exportar PDF: '+(e.message||e);
+  }
+}
+
+
+function hexToRgb(hex){
+  const h=hex.replace('#','');
+  const r=parseInt(h.substring(0,2),16)/255;
+  const g=parseInt(h.substring(2,4),16)/255;
+  const b=parseInt(h.substring(4,6),16)/255;
+  return r.toFixed(3)+' '+g.toFixed(3)+' '+b.toFixed(3);
+}
+// Tom pastel da cor do piloto (mistura com branco) — texto preto fica legivel
+function hexToTint(hex,f){
+  const h=hex.replace('#','');
+  const m=c=>{const v=parseInt(c,16)/255;return (v+(1-v)*f).toFixed(3);};
+  return m(h.substring(0,2))+' '+m(h.substring(2,4))+' '+m(h.substring(4,6));
+}
+
+/** Desenha bloco de um piloto no formato tabela, com paginacao automatica. */
+function drawPilotDayTable(pdf,pilotIdx,day,meta,y,bottom,evsOverride){
+  const pd=lastState.pilotsData[pilotIdx];
+  const pilotLabel=meta.pilotName||pd.label;
+  const mapEvs=evsOverride||pd.R.events.filter(e=>e.day===day&&e.type==='map');
+  if(!mapEvs.length)return{ok:false,y};
+
+  const L=30,R=pdf.pageW-30;
+  const totalW=R-L;
+  const colMunicipio=L;
+  const colHa=L+175;
+  const colData=L+230;
+  const colTurno=L+305;
+  const colPonto=L+375;
+  const bandH=20,colHeadH=15,rowH=14;
+  const pilotColor=pd.color||'#ffb23e';
+  const totalHaP=mapEvs.reduce((a,e)=>a+(e.ha||0),0);
+
+  const drawCols=()=>{
+    pdf.rect(L,y,totalW,colHeadH,'0.925 0.925 0.925');
+    pdf.text('Municipio',colMunicipio+4,y+10.5,7.5,true);
+    pdf.text('Ha',colHa+4,y+10.5,7.5,true);
+    pdf.text('Data',colData+4,y+10.5,7.5,true);
+    pdf.text('Turno',colTurno+4,y+10.5,7.5,true);
+    pdf.text('Ponto de encontro',colPonto+4,y+10.5,7.5,true);
+    y+=colHeadH;
+    pdf.line(L,y,R,y,0.5,'0.6 0.6 0.6');
+    y+=1;
+  };
+  const drawBand=cont=>{
+    pdf.rect(L,y,totalW,bandH,hexToTint(pilotColor,0.72));
+    pdf.rect(L,y,4,bandH,hexToRgb(pilotColor));
+    pdf.text('PILOTO  -  '+pdfTxt(pilotLabel).toUpperCase()+(cont?'  (continuacao)':''),L+11,y+13.5,9.5,true);
+    const info=mapEvs.length+' municipios  |  '+fmtHa(totalHaP)+' ha';
+    pdf.text(info,R-info.length*4.2-4,y+13.5,7.5,false,'0.25 0.25 0.25');
+    y+=bandH+2;
+  };
+
+  if(y+bandH+colHeadH+rowH+4>bottom){pdf.newPage();y=26;}
+  drawBand(false);
+  drawCols();
+
+  mapEvs.forEach((e,i)=>{
+    if(y+rowH>bottom){pdf.newPage();y=26;drawBand(true);drawCols();}
+    if(i%2===1)pdf.rect(L,y,totalW,rowH,'0.965 0.965 0.965');
+    const turno=e.s<720?'Manha':'Tarde';
+    const evDayDateISO=addDaysISO(meta.startDate,e.day-1);
+    const evDayDateBR=formatDateBR(evDayDateISO);
+    pdf.text(pdfTxt(e.name||'-'),colMunicipio+4,y+10,7.5,false);
+    pdf.text(fmtHa(e.ha),colHa+4,y+10,7.5,false);
+    pdf.text(evDayDateBR,colData+4,y+10,7.5,false);
+    pdf.text(turno,colTurno+4,y+10,7.5,false);
+    pdf.line(colPonto+4,y+rowH-3.5,R-4,y+rowH-3.5,0.35,'0.72 0.72 0.72'); // linha p/ preencher a mao
+    y+=rowH;
+    pdf.line(L,y,R,y,0.25,'0.85 0.85 0.85');
+  });
+
+  return{ok:true,y};
+}
+
+/** Exporta agrupado por dia — tabela por piloto, continuo na mesma pagina. */
+function generateDayGroupedPdf(targets,startDate){
+  if(!lastState||!targets.length)return;
+  const err=document.getElementById('err');err.textContent='';
+  const names=targets.map(pi=>exportMeta.pilotNames[pi]||lastState.pilotsData[pi].label);
+  try{
+    const maxDay=Math.max(...targets.map(pi=>lastState.pilotsData[pi].R.days||1));
+    const blob=buildSimplePdf(pdf=>{
+      const bottom=pdf.pageH-36;
+      const MARGIN=30;
+      const sub='Inicio: '+formatDateBR(startDate)+'  -  '+targets.length+(targets.length>1?' pilotos':' piloto');
+      let y=drawPdfHeader(pdf,'ROTA POR DIA',sub);
+
+      for(let day=1;day<=maxDay;day++){
+        const dayDateISO=addDaysISO(startDate,day-1);
+        const dayDateBR=formatDateBR(dayDateISO);
+        const dayTargets=targets.filter(pi=>lastState.pilotsData[pi].R.events.some(e=>e.day===day&&e.type==='map'));
+        if(!dayTargets.length)continue;
+
+        if(y+58>bottom){pdf.newPage();y=26;}
+        if(day>1)y+=6;
+        pdf.rect(MARGIN,y,pdf.pageW-2*MARGIN,17,'0.955 0.955 0.955');
+        pdf.text('DIA '+pad(day)+'  -  '+dayDateBR,MARGIN+6,y+12,11,true);
+        y+=23;
+
+        dayTargets.forEach(pi=>{
+          const ti=targets.indexOf(pi);
+          const meta={pilotName:names[ti],startDate};
+          const result=drawPilotDayTable(pdf,pi,day,meta,y,bottom);
+          if(result&&result.ok)y=result.y+8;
+        });
+      }
+    });
+
+    const fname=`rota-todos-pilotos-por-dia-${startDate}.pdf`;
+    downloadBlob(blob,fname);
+  }catch(e){
+    err.textContent='⚠ Falha ao exportar PDF: '+(e.message||e);
+  }
+}
+
+function exportDayPdf(pilotIdx,day){
+  openExportModal(pilotIdx,day);
+}
+
+function exportRoutePdf(pilotIdx){
+  if(!lastState)return;
+  openExportModal(pilotIdx==null?0:pilotIdx,null);
+}
+
+function editDayOptions(pd,currentDay){
+  const maxDay=Math.max(pd.R.days||1,currentDay,...(editCtx?editCtx.items.map(i=>i.day):[]));
+  const opts=[];
+  for(let d=1;d<=maxDay+1;d++)opts.push(d); // +1 permite criar um dia novo no fim
+  return opts;
+}
+
+function renderEditList(){
+  if(!editCtx||!lastState)return;
+  const pd=lastState.pilotsData[editCtx.pilotIdx];
+  const byName={};pd.nodes.forEach(n=>{if(n&&n.name)byName[n.name]=n;});
+  const dayOpts=editDayOptions(pd,editCtx.day);
+  const list=document.getElementById('editList');
+  const multi=lastState.pilotsData.length>1;
+  list.innerHTML=editCtx.items.map((it,i)=>{
+    const n=byName[it.name]||{ha:'?'};
+    const movedDay=it.day!==editCtx.day;
+    const movedPilot=it.pilot!==editCtx.pilotIdx;
+    const pilotLabel=pi=>exportMeta.pilotNames[pi]||lastState.pilotsData[pi].label;
+    const tags=(movedPilot?' <span class="tag">→ '+pilotLabel(it.pilot)+'</span>':'')+(movedDay?' <span class="tag">→ dia '+pad(it.day)+'</span>':'');
+    return `<li class="edit-item" data-i="${i}">
+      <div class="n">${i+1}</div>
+      <div><div class="nm">${it.name}${tags}</div><div class="ha">${n.ha} ha</div></div>
+      ${multi?`<select class="pilot-sel" data-i="${i}" aria-label="Piloto do município">${
+        lastState.pilotsData.map((p,pi)=>`<option value="${pi}" ${pi===it.pilot?'selected':''}>${pilotLabel(pi)}</option>`).join('')
+      }</select>`:''}
+      <select class="day-sel" data-i="${i}" aria-label="Dia do município">${
+        dayOpts.map(d=>`<option value="${d}" ${d===it.day?'selected':''}>Dia ${pad(d)}</option>`).join('')
+      }</select>
+      <div class="move">
+        <button type="button" data-act="up" data-i="${i}" ${i===0?'disabled':''} aria-label="Subir">▲</button>
+        <button type="button" data-act="down" data-i="${i}" ${i===editCtx.items.length-1?'disabled':''} aria-label="Descer">▼</button>
+      </div>
+    </li>`;
+  }).join('');
+}
+
+function openEditDay(pilotIdx,day){
+  if(!lastState)return;
+  const pd=lastState.pilotsData[pilotIdx];
+  const names=citiesForDay(pd,day);
+  if(names.length<1)return;
+  editCtx={pilotIdx,day,items:names.map(name=>({name,day,pilot:pilotIdx}))};
+  document.getElementById('editTitle').textContent='Editar rota — Dia '+pad(day);
+  document.getElementById('editSub').textContent=pd.label+' · '+names.length+' município'+(names.length>1?'s':'');
+  renderEditList();
+  document.getElementById('editModal').classList.add('open');
+}
+
+function applyEditToPilot(pd,sourceDay,items){
+  const nameToNode={};
+  pd.order.forEach(idx=>{if(idx>0)nameToNode[pd.nodes[idx].name]=idx;});
+  const allNames=pd.order.slice(1).map(i=>pd.nodes[i].name);
+  const assign=cityDayMap(pd);
+  items.forEach(({name,day})=>{
+    if(nameToNode[name]===undefined)throw new Error('Município não encontrado na rota: '+name);
+    assign.set(name,+day);
+  });
+  const maxDay=Math.max(1,...[...assign.values()]);
+  const byDay=Array.from({length:maxDay+1},()=>[]);
+  const edited=new Set(items.map(i=>i.name));
+
+  // Cidades não editadas mantêm a ordem de visita dentro do respectivo dia
+  allNames.forEach(n=>{
+    if(edited.has(n))return;
+    const d=assign.get(n)||1;
+    byDay[d].push(n);
+  });
+  // Cidades do modal entram na ordem definida (▲▼), no dia escolhido
+  items.forEach(({name,day})=>byDay[day].push(name));
+
+  const newStopOrder=[];
+  for(let d=1;d<=maxDay;d++){
+    byDay[d].forEach(n=>{
+      const ix=nameToNode[n];
+      if(ix===undefined)throw new Error('Município não encontrado na rota: '+n);
+      newStopOrder.push(ix);
+    });
+  }
+  pd.order=[0,...newStopOrder];
+
+  // Dia mínimo: garante que município movido para dia posterior não comece antes
+  pd.nodes.forEach(n=>{if(n)delete n.minDay;});
+  pd.grp.forEach(n=>{delete n.minDay;});
+  assign.forEach((d,name)=>{
+    const node=pd.nodes[nameToNode[name]];
+    if(node)node.minDay=d;
+    const g=pd.grp.find(x=>x.name===name);
+    if(g)g.minDay=d;
+  });
+}
+
+async function recalculatePilot(pilotIdx){
+  const {start,P,useReal,pilotsData}=lastState;
+  const pd=pilotsData[pilotIdx];
+  const status=document.getElementById('routestatus');
+  if(status){status.style.display='flex';status.className='rstatus wait';status.textContent='⏳ Recalculando rota editada…';}
+  let legs,geo=null,real=false;
+  if(useReal){
+    try{const r=await osrmLegs(pd.nodes,pd.order,P);legs=r.legs;geo=r.geo;real=true;}
+    catch(e){legs=estimateLegs(pd.nodes,pd.order,P);}
+  }else legs=estimateLegs(pd.nodes,pd.order,P);
+  pd.geo=geo;pd.real=real;
+  pd.R=buildSchedule(start,pd.grp,pd.order,P,legs);
+
+  const anyReal=pilotsData.some(p=>p.real);
+  const anyFail=useReal&&pilotsData.some(p=>!p.real);
+  if(status){
+    if(!useReal){status.className='rstatus est';status.textContent='○ Modo estimativa (linha reta × fator de estrada)';}
+    else if(anyFail&&anyReal){status.className='rstatus est';status.textContent='◐ Parte real por rodovia, parte estimada · ordem manual aplicada';}
+    else if(anyFail){status.className='rstatus est';status.textContent='○ Roteamento indisponível — usando estimativa na rota editada.';}
+    else{status.className='rstatus ok';status.textContent='✓ Distâncias e tempos reais por rodovia (OSRM)'+(P.buffer>1?` · +${Math.round((P.buffer-1)*100)}% buffer`:'')+' · ordem manual aplicada';}
+  }
+  updateOutputs();
+}
+
+function editSnapshot(items){
+  return items.map(i=>i.name+'@'+i.day+'@'+i.pilot).join('|');
+}
+
+// Move um município de um piloto para outro (entra ao fim da rota do destino, no dia escolhido)
+function movePilotCity(sourcePd,targetPd,name,day){
+  const node=sourcePd.grp.find(g=>g.name===name);
+  if(!node)throw new Error('Município não encontrado na rota: '+name);
+  // preserva a ordem de visita das cidades restantes no piloto de origem
+  const remaining=sourcePd.order.slice(1).map(i=>sourcePd.nodes[i]).filter(n=>n!==node);
+  sourcePd.grp=sourcePd.grp.filter(g=>g!==node);
+  sourcePd.nodes=[lastState.start,...sourcePd.grp];
+  sourcePd.order=[0,...remaining.map(n=>sourcePd.nodes.indexOf(n))];
+  // entra no destino ao fim da rota, respeitando o dia escolhido como dia mínimo
+  delete node.minDay;
+  if(day>1)node.minDay=day;
+  targetPd.grp.push(node);
+  targetPd.nodes=[lastState.start,...targetPd.grp];
+  targetPd.order=[...targetPd.order,targetPd.nodes.indexOf(node)];
+}
+
+async function applyEdit(){
+  if(!editCtx||!lastState)return;
+  const btn=document.getElementById('editApply');
+  const pilotIdx=editCtx.pilotIdx;
+  const sourceDay=editCtx.day;
+  const items=editCtx.items.map(i=>({name:i.name,day:+i.day,pilot:+i.pilot}));
+  btn.disabled=true;btn.textContent='Recalculando…';
+  const err=document.getElementById('err');err.textContent='';
+  try{
+    const pd=lastState.pilotsData[pilotIdx];
+    const before=citiesForDay(pd,sourceDay).map(n=>n+'@'+sourceDay+'@'+pilotIdx).join('|');
+    if(before===editSnapshot(items)){closeEditModal();return;}
+    const stays=items.filter(i=>i.pilot===pilotIdx);
+    const moves=items.filter(i=>i.pilot!==pilotIdx);
+    const affected=new Set([pilotIdx]);
+    moves.forEach(m=>{
+      movePilotCity(pd,lastState.pilotsData[m.pilot],m.name,m.day);
+      affected.add(m.pilot);
+    });
+    if(stays.length)applyEditToPilot(pd,sourceDay,stays);
+    closeEditModal();
+    for(const pi of affected)await recalculatePilot(pi);
+  }catch(e){err.textContent='⚠ '+e.message;document.getElementById('editModal').classList.add('open');}
+  finally{btn.disabled=false;btn.textContent='Aplicar e recalcular';}
+}
+
+async function run(){
+  const err=document.getElementById('err');err.textContent='';
+  const status=document.getElementById('routestatus');
+  try{
+    const sp=parseLine(document.getElementById('start').value);
+    if(sp.length<3)throw new Error('Ponto de partida inválido. Use: nome; lat; lon');
+    const start={name:sp[0],lat:+sp[1],lon:+sp[2]};
+    const defHa=+document.getElementById('defHa').value||100;
+    const stops=document.getElementById('stops').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+      const p=parseLine(l);if(p.length<3)throw new Error('Linha inválida: "'+l+'"');
+      return{name:p[0],lat:+p[1],lon:+p[2],ha:(p[3]!==undefined&&p[3]!=='')?+p[3]:defHa};});
+    if(stops.length<1)throw new Error('Adicione ao menos um município.');
+    if([start,...stops].some(n=>isNaN(n.lat)||isNaN(n.lon)))throw new Error('Coordenada não numérica detectada.');
+
+    const nPilots=Math.max(1,Math.min(8,Math.round(+document.getElementById('pilots').value||1)));
+    P_ret=document.getElementById('ret').checked;
+    const P={rate:+document.getElementById('rate').value||50,
+      ws:parseTime(document.getElementById('ws').value),we:parseTime(document.getElementById('we').value),
+      lunch:+document.getElementById('lunch').value||0,lt:parseTime(document.getElementById('lt').value),
+      speed:+document.getElementById('speed').value||60,wind:+document.getElementById('wind').value||1.3,
+      setup:+document.getElementById('setup').value||0,ret:P_ret,
+      buffer:1+(Math.max(0,+document.getElementById('buffer').value||0)/100)};
+    if(P.we<=P.ws)throw new Error('O fim das atividades precisa ser depois do início.');
+
+    const useReal=document.getElementById('real').checked;
+    if(status){status.style.display='flex';status.className='rstatus wait';status.textContent='⏳ Calculando distâncias por rodovia…';}
+    const pts=stops.map((s,i)=>({...s,idx:i}));
+    const clusters=document.getElementById('mode').value==='compact'?kmeans(pts,nPilots):balancedClusters(pts,nPilots);
+    const pilotsData=[];let anyReal=false,anyFail=false;
+    for(let i=0;i<clusters.length;i++){
+      const grp=clusters[i];const nodes=[start,...grp];
+      const {order}=solveTSP(nodes,P.ret);
+      let legs,geo=null,real=false;
+      if(useReal){
+        try{const r=await osrmLegs(nodes,order,P);legs=r.legs;geo=r.geo;real=true;anyReal=true;}
+        catch(e){legs=estimateLegs(nodes,order,P);anyFail=true;}
+      }else legs=estimateLegs(nodes,order,P);
+      const R=buildSchedule(start,grp,order,P,legs);
+      pilotsData.push({grp,nodes,order,R,geo,real,color:PALETTE[i%PALETTE.length],label:'Piloto '+(i+1)});
+    }
+    if(status){
+      if(!useReal){status.className='rstatus est';status.textContent='○ Modo estimativa (linha reta × fator de estrada)';}
+      else if(anyFail&&anyReal){status.className='rstatus est';status.textContent='◐ Parte real por rodovia, parte estimada (roteamento parcial)';}
+      else if(anyFail){status.className='rstatus est';status.textContent='○ Roteamento indisponível neste ambiente — usando estimativa. Dica: baixe o arquivo e abra direto no navegador.';}
+      else{status.className='rstatus ok';status.textContent='✓ Distâncias e tempos reais por rodovia (OSRM)'+(P.buffer>1?` · +${Math.round((P.buffer-1)*100)}% buffer`:'');}
+    }
+
+    lastState={start,P,useReal,pilotsData,stops};
+    updateOutputs();
+  }catch(e){err.textContent='⚠ '+e.message;}
+}
+
+document.getElementById('go').addEventListener('click',run);
+document.getElementById('exportRoute').addEventListener('click',()=>{
+  if(!lastState)return;
+  exportRoutePdf(0);
+});
+document.getElementById('xlsx').addEventListener('change',e=>{if(e.target.files[0])importFile(e.target.files[0]);});
+document.getElementById('schedule').addEventListener('click',e=>{
+  const btn=e.target.closest('.btn-edit');
+  if(!btn||btn.disabled)return;
+  openEditDay(+btn.dataset.pilot,+btn.dataset.day);
+});
+document.getElementById('exportScopeOpts').addEventListener('change',e=>{
+  if(!e.target.matches('input[name="exportScope"]')||!exportCtx)return;
+  const focusIdx=syncExportModalUi();
+  document.getElementById('exportPilotName'+focusIdx)?.focus();
+});
+document.getElementById('editList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]');
+  if(!b||!editCtx)return;
+  const i=+b.dataset.i,act=b.dataset.act;
+  const j=act==='up'?i-1:i+1;
+  if(j<0||j>=editCtx.items.length)return;
+  const t=editCtx.items[i];editCtx.items[i]=editCtx.items[j];editCtx.items[j]=t;
+  renderEditList();
+});
+document.getElementById('editList').addEventListener('change',e=>{
+  if(!editCtx)return;
+  const ds=e.target.closest('select.day-sel');
+  if(ds){editCtx.items[+ds.dataset.i].day=+ds.value;renderEditList();return;}
+  const ps=e.target.closest('select.pilot-sel');
+  if(ps){editCtx.items[+ps.dataset.i].pilot=+ps.value;renderEditList();}
+});
+document.getElementById('editClose').addEventListener('click',closeEditModal);
+document.getElementById('editCancel').addEventListener('click',closeEditModal);
+document.getElementById('editApply').addEventListener('click',applyEdit);
+document.getElementById('editModal').addEventListener('click',e=>{if(e.target.id==='editModal')closeEditModal();});
+document.getElementById('exportClose').addEventListener('click',closeExportModal);
+document.getElementById('exportCancel').addEventListener('click',closeExportModal);
+document.getElementById('exportConfirm').addEventListener('click',confirmExportPdf);
+document.getElementById('exportModal').addEventListener('click',e=>{if(e.target.id==='exportModal')closeExportModal();});
+document.getElementById('exportModal').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.matches('input,select')){e.preventDefault();confirmExportPdf();}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(document.getElementById('exportModal').classList.contains('open'))closeExportModal();
+  else closeEditModal();
+});
+if(document.getElementById('stops').value.trim())run();
+</script>
+</html>
